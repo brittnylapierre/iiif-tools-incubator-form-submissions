@@ -1,0 +1,42 @@
+name: Migrate Form Submissions
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  migrate_issues:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Process and Migrate Issues
+        env:
+          GH_TOKEN: ${{ secrets.MIGRATION_TOKEN }}
+          SOURCE_REPO: "brittnylapierre/iiif-tools-incubator-form-submissions"
+          DEST_REPO: "IIIF/accessibility-usability"
+        run: |
+          # 1. Fetch open issues that DO NOT have the 'processed' label
+          # We use jq to parse the JSON output from the GitHub CLI
+          issues=$(gh issue list -R "$SOURCE_REPO" --state open --exclude-label "processed" --json number,title,body,url)
+
+          # 2. Loop through each issue
+          echo "$issues" | jq -c '.[]' | while read -r issue; do
+            NUMBER=$(echo "$issue" | jq -r '.number')
+            TITLE=$(echo "$issue" | jq -r '.title')
+            BODY=$(echo "$issue" | jq -r '.body')
+            URL=$(echo "$issue" | jq -r '.url')
+
+            echo "Processing issue #$NUMBER: $TITLE"
+            
+            gh issue create -R "$DEST_REPO" \
+              --title "$TITLE" \
+              --body "$BODY" \
+              --label "form submission"
+
+            # 3. Mark the original issue as processed
+            gh issue edit "$NUMBER" -R "$SOURCE_REPO" --add-label "processed"
+            
+            echo "Successfully migrated #$NUMBER"
+          done
